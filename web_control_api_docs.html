@@ -1,0 +1,338 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Two-Hands Robot Control API</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#17202a; --panel2:#202b37; --line:#334153;
+    --txt:#e8eef5; --muted:#99a7b5; --accent:#3b82f6; --ok:#22c55e;
+    --warn:#f59e0b; --bad:#ef4444; --code:#101820;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.55}
+  header{position:sticky;top:0;z-index:10;background:rgba(15,20,25,.94);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .head{max-width:1180px;margin:0 auto;padding:18px 22px;display:flex;gap:18px;
+    justify-content:space-between;align-items:center;flex-wrap:wrap}
+  h1{font-size:1.45rem;margin:0}
+  .sub{color:var(--muted);font-size:.92rem;margin-top:2px}
+  .links{display:flex;gap:8px;flex-wrap:wrap}
+  a{color:#93c5fd;text-decoration:none}
+  a:hover{text-decoration:underline}
+  .pill{display:inline-flex;align-items:center;border:1px solid var(--line);
+    border-radius:999px;padding:6px 12px;color:var(--txt);background:var(--panel2);font-size:.86rem}
+  main{max-width:1180px;margin:0 auto;padding:22px}
+  .layout{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
+  nav{position:sticky;top:86px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:14px}
+  nav a{display:block;color:var(--muted);padding:6px 4px;font-size:.9rem}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:18px;margin-bottom:16px}
+  h2{margin:0 0 10px;font-size:1.18rem}
+  h3{margin:18px 0 8px;font-size:1rem;color:#dbeafe}
+  p{margin:8px 0;color:#d3dce6}
+  table{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:.92rem}
+  th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top}
+  th{background:var(--panel2);text-align:left;color:#dbeafe}
+  code,kbd{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+  code{background:var(--code);border:1px solid #263446;border-radius:5px;padding:1px 5px}
+  pre{background:var(--code);border:1px solid #263446;border-radius:8px;padding:12px;overflow:auto}
+  pre code{background:transparent;border:0;padding:0}
+  .method{font-weight:700;border-radius:5px;padding:2px 7px;font-size:.78rem;color:#071018}
+  .get{background:#60a5fa}.post{background:#34d399}
+  .note{border-left:4px solid var(--accent);padding:10px 12px;background:#132235;border-radius:6px}
+  .warn{border-left-color:var(--warn)}
+  .bad{border-left-color:var(--bad)}
+  .endpoint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .path{font-size:1rem}
+  @media(max-width:850px){.layout{grid-template-columns:1fr}nav{position:static}}
+</style>
+</head>
+<body>
+<header>
+  <div class="head">
+    <div>
+      <h1>Two-Hands Robot Control API</h1>
+      <div class="sub">HTTP JSON API for the copied two-hands web control server.</div>
+    </div>
+    <div class="links">
+      <a class="pill" href="/">Control UI</a>
+      <a class="pill" href="/api/status">Live Status JSON</a>
+      <a class="pill" href="/api/execution/status">Execution JSON</a>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="layout">
+    <nav>
+      <a href="#overview">Overview</a>
+      <a href="#conventions">Conventions</a>
+      <a href="#status">Status & Telemetry</a>
+      <a href="#execution">Execution State</a>
+      <a href="#arms">Arm Control</a>
+      <a href="#hands">Hand Control</a>
+      <a href="#wok">Wok Control</a>
+      <a href="#examples">Client Examples</a>
+      <a href="#safety">Safety Notes</a>
+    </nav>
+    <div>
+      <section id="overview">
+        <h2>Overview</h2>
+        <p>Base URL from the robot PC/LAN:</p>
+        <pre><code>http://192.168.1.154:8090</code></pre>
+        <p>This server controls the Lingzu dual arms, two LinkerHands, and the NextRobot wok. The copied two-hands version intentionally removes the gripper UI and gripper API routes.</p>
+        <div class="note warn"><b>Important:</b> motion endpoints operate real hardware. Do not call movement endpoints unless the area is clear and the robot is ready.</div>
+      </section>
+
+      <section id="conventions">
+        <h2>Conventions</h2>
+        <table>
+          <tr><th>Item</th><th>Details</th></tr>
+          <tr><td>Transport</td><td>Plain HTTP on port <code>8090</code>.</td></tr>
+          <tr><td>Format</td><td>JSON responses. POST requests should send <code>Content-Type: application/json</code>.</td></tr>
+          <tr><td>Success</td><td>Most command endpoints return <code>{"ok": true}</code>. Failure returns <code>{"ok": false, "msg": "..."}</code> or <code>{"ok": false, "error": "..."}</code>.</td></tr>
+          <tr><td>Angles</td><td>Arm joints are reported in radians.</td></tr>
+          <tr><td>Hand positions</td><td>Finger values are <code>0</code> closed to <code>255</code> open.</td></tr>
+        </table>
+      </section>
+
+      <section id="status">
+        <h2>Status & Telemetry</h2>
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/status</code></div>
+        <p>Returns aggregate live status for arms, hands, wok, and current movement execution.</p>
+        <pre><code>{
+  "arm": {
+    "connected": false,
+    "ip": "192.168.10.21",
+    "left_enabled": false,
+    "right_enabled": false,
+    "moving": false,
+    "left_joints": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "right_joints": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "joint_timestamp": 1782857437.83,
+    "torque": 0.0
+  },
+  "hand": {
+    "left": false,
+    "right": false,
+    "left_positions": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "right_positions": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  },
+  "wok": {"connected": false, "name": null, "sn": null},
+  "executing": false,
+  "execution": {"id": 0, "running": false, "completed": false}
+}</code></pre>
+
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/arm/joints</code></div>
+        <p>Dedicated live joint endpoint. Use this for polling joint values without parsing the full status object.</p>
+        <pre><code>{
+  "ok": true,
+  "joints": {
+    "left": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "right": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "timestamp": 1782857437.83,
+    "source": "lbot_state_monitor"
+  },
+  "execution": {"running": false, "completed": false}
+}</code></pre>
+      </section>
+
+      <section id="execution">
+        <h2>Execution State</h2>
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/execution/status</code></div>
+        <p>Reports the current or most recent arm movement. This is the recommended API for detecting when robot motion has completed.</p>
+        <table>
+          <tr><th>Field</th><th>Meaning</th></tr>
+          <tr><td><code>id</code></td><td>Incrementing execution id. Changes whenever a new movement starts.</td></tr>
+          <tr><td><code>name</code></td><td>Movement name, such as <code>zero</code>, <code>initialize</code>, <code>test_pose_1</code>, or a recorded step name.</td></tr>
+          <tr><td><code>running</code></td><td><code>true</code> while the movement thread is alive.</td></tr>
+          <tr><td><code>completed</code></td><td><code>true</code> when the movement finished without stop/failure.</td></tr>
+          <tr><td><code>stopped</code></td><td><code>true</code> when stop was requested before normal completion.</td></tr>
+          <tr><td><code>failed</code></td><td><code>true</code> if the movement raised an exception.</td></tr>
+          <tr><td><code>error</code></td><td>Error message when <code>failed</code> is true.</td></tr>
+          <tr><td><code>started_at</code>, <code>finished_at</code></td><td>Unix timestamps in seconds.</td></tr>
+          <tr><td><code>poses</code></td><td>Number of recorded poses for the execution when known.</td></tr>
+        </table>
+        <pre><code>{
+  "ok": true,
+  "execution": {
+    "id": 4,
+    "name": "test_pose_1",
+    "running": false,
+    "completed": true,
+    "stopped": false,
+    "failed": false,
+    "error": null,
+    "started_at": 1782857500.1,
+    "finished_at": 1782857508.7,
+    "poses": 3
+  }
+}</code></pre>
+      </section>
+
+      <section id="arms">
+        <h2>Arm Control</h2>
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/connect</code></div>
+        <p>Starts a background connection attempt for the dual-arm controller and both hands.</p>
+        <pre><code>{}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/disconnect</code></div>
+        <p>Disconnects the arm controller.</p>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/enable</code></div>
+        <p>Enables or disables one arm.</p>
+        <pre><code>{"side": "left", "enable": true}
+{"side": "right", "enable": false}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/zero</code></div>
+        <p>Starts a smooth motion to zero for both arms. Returns an <code>execution_id</code>.</p>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/init</code></div>
+        <p>Runs the initialization sequence: enable both arms, ease to zero, then run the protected initial pose.</p>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/test_pose</code></div>
+        <p>Runs the recorded <code>test_pose_1</code> step with the same smooth replay settings as the initial pose: speed <code>1.5</code> and contact/effort limit <code>3.5</code>.</p>
+
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/arm/steps</code></div>
+        <p>Lists saved pose-step names.</p>
+        <pre><code>{"steps": ["initial_pose", "test_pose_1", "..."]}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/run_step</code></div>
+        <p>Runs a saved step with smooth replay. In the two-hands version, recorded hand commands are honored and recorded gripper fields are ignored.</p>
+        <pre><code>{
+  "name": "test_pose_1",
+  "speed": 1.5,
+  "effort_limit": 3.5
+}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/arm/stop</code></div>
+        <p>Requests the active movement to stop. Poll <code>/api/execution/status</code> until <code>running</code> becomes <code>false</code>.</p>
+      </section>
+
+      <section id="hands">
+        <h2>Hand Control</h2>
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/hand/connect</code></div>
+        <p>Connects one hand or both hands. Omit <code>side</code> to connect both.</p>
+        <pre><code>{"side": "left"}
+{"side": "right"}
+{}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/hand/set</code></div>
+        <p>Sets all six fingers on one hand to the same value.</p>
+        <pre><code>{"side": "left", "value": 255}
+{"side": "right", "value": 0}</code></pre>
+      </section>
+
+      <section id="wok">
+        <h2>Wok Control</h2>
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/wok/config_get</code></div>
+        <p>Returns saved cloud configuration metadata. The secret itself is not returned.</p>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/wok/config_save</code></div>
+        <p>Saves NextRobot cloud credentials to <code>config/wok_credentials.json</code>.</p>
+        <pre><code>{
+  "api_host": "https://api.nextrobot.com",
+  "client_id": "...",
+  "client_secret": "...",
+  "restaurant_id": "...",
+  "machine_sn": "optional"
+}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/wok/connect</code></div>
+        <p>Logs into the cloud API, selects the configured or requested wok, probes machine status, and loads seasoning data.</p>
+        <pre><code>{"language": "en", "sn": "optional-machine-sn"}</code></pre>
+
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/wok/seasonings</code></div>
+        <p>Returns the seasoning list loaded during wok connect.</p>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/wok/action</code></div>
+        <p>Sends a NextRobot wok action.</p>
+        <pre><code>{"action": "GET ROBOT STATUS", "payload": null}
+{"action": "START HEATING", "payload": {"temperature": 210}}
+{"action": "STOP HEATING", "payload": null}
+{"action": "ROTATE WOK", "payload": {"speed": 1500, "direction": "clockwise"}}
+{"action": "STOP ROTATION", "payload": null}
+{"action": "TILT WOK", "payload": {"angle": 45}}
+{"action": "DISPENSE SEASONING", "payload": {"seasonings": [{"id": 1, "weight": 10}]}}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/wok/command</code></div>
+        <p>Polls command status by command id returned by the cloud API.</p>
+        <pre><code>{"id": "command-id"}</code></pre>
+      </section>
+
+      <section id="examples">
+        <h2>Client Examples</h2>
+        <h3>Poll Until Movement Completes</h3>
+        <pre><code>BASE=http://192.168.1.154:8090
+curl -s -X POST "$BASE/api/arm/test_pose" -H "Content-Type: application/json" -d '{}'
+
+while true; do
+  curl -s "$BASE/api/execution/status"
+  echo
+  sleep 0.5
+done</code></pre>
+
+        <h3>JavaScript Fetch</h3>
+        <pre><code>const base = "http://192.168.1.154:8090";
+
+await fetch(`${base}/api/arm/run_step`, {
+  method: "POST",
+  headers: {"Content-Type": "application/json"},
+  body: JSON.stringify({name: "test_pose_1", speed: 1.5, effort_limit: 3.5})
+});
+
+const timer = setInterval(async () =&gt; {
+  const data = await fetch(`${base}/api/execution/status`).then(r =&gt; r.json());
+  if (!data.execution.running) {
+    clearInterval(timer);
+    console.log("finished", data.execution);
+  }
+}, 500);</code></pre>
+
+        <h3>Python Client</h3>
+        <pre><code>import time
+import urllib.request
+import json
+
+BASE = "http://192.168.1.154:8090"
+
+def post(path, body):
+    req = urllib.request.Request(
+        BASE + path,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    return json.loads(urllib.request.urlopen(req).read())
+
+def get(path):
+    return json.loads(urllib.request.urlopen(BASE + path).read())
+
+post("/api/arm/zero", {})
+while True:
+    ex = get("/api/execution/status")["execution"]
+    if not ex["running"]:
+        print(ex)
+        break
+    time.sleep(0.5)</code></pre>
+      </section>
+
+      <section id="safety">
+        <h2>Safety Notes</h2>
+        <div class="note bad">
+          <p><b>Only one owner process should control the arms/CAN devices at a time.</b> Do not run the PyQt app and this web control server against the same hardware simultaneously.</p>
+          <p><b>Stop is cooperative.</b> <code>/api/arm/stop</code> sets the stop event used by smooth replay; always verify <code>execution.running</code> becomes <code>false</code>.</p>
+          <p><b>Network exposure:</b> the server binds to <code>0.0.0.0:8090</code> with no authentication. Keep it on a trusted LAN.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
+
+
