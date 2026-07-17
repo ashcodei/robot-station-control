@@ -1,105 +1,90 @@
-# NextRobot Two-Hands Web Control
+# Robot Station Control
 
-This repo contains the standalone web control panel for the AutoWok/Lingzu setup that uses two LinkerHands instead of the older gripper path. It is packaged from the working `New_Design_GUI` code so it can be pushed to a fresh Git repository without carrying the full desktop GUI, virtual environment, logs, or private credentials.
+Standalone web control panel for the NextRobot AutoWok station, Lingzu dual
+arms, two LinkerHands, and the Omron station PLC. One Python process serves the
+browser UI and JSON API on port `8090`.
 
-The main entry point is:
+> **Hardware safety:** this application can move real machinery. Keep the work
+> area clear, verify emergency-stop operation, and commission one subsystem at
+> a time. Do not expose this unauthenticated server to an untrusted network.
 
-```bash
-web_control_two_hands.py
-```
+## Included subsystems
 
-The browser UI, API docs, and JSON API are served by the same Python process.
+- Lingzu dual-arm connection, enable/disable, homing, recorded poses, and live
+  joint/torque feedback
+- Left and right LinkerHand connection, commands, and position feedback
+- NextRobot cloud wok controls and seasoning commands
+- Omron FINS/UDP station PLC controls in English:
+  - robot lift and traverse axes
+  - left and right refrigerator-door axes
+  - hold-to-jog, speed, homing, current position, enable, and alarm state
+  - rotation motor, service hatches, pump, fan, purifier, valve, garbage
+    disposal, and wastewater processor
+  - initialization, fault reset, liquid levels, heartbeat, and alarms
+  - complete 785-register workbook transcription in Advanced I/O
 
-## Dependency Boundary
+The PLC's sixteen unnamed position slots remain only in Advanced I/O. The
+vendor spreadsheet does not define their purpose, units, limits, or safe values,
+so they are not normal operator controls.
 
-This repo is self-contained for the project code used by the two-hands web server: the web entry point, UI, API docs, configuration templates, recorded steps, controller modules, and the bundled lbot/LinkerHand SDK folders are all included.
-
-It is not a zero-dependency appliance image. A target machine still needs Python, the packages in `requirements.txt`, Linux CAN/socket support for the hands, network access to the arm controller, and internet/cloud access for the NextRobot wok API. The real wok credentials are intentionally not committed; create `config/wok_credentials.json` locally or use the `WOK_*` environment variables.
-
-## What Is Included
-
-```text
-.
-├── web_control_two_hands.py          # HTTP server, robot/wok API handlers
-├── web_control_two_hands_ui.html     # Browser control panel
-├── web_control_api_docs.html         # Hosted API reference page
-├── app_core/                         # Logging and lightweight shared app helpers
-├── config/                           # Hardware settings and examples
-├── data/dual_arm_steps/              # Recorded dual-arm steps used by replay
-├── hardware/base_hardware.py         # Shared controller base class
-├── hardware/dual_arm/                # Arm, hand, pose, and replay support
-└── libs/                             # Bundled lbot and LinkerHand SDKs
-```
-
-The repo intentionally does not include:
-
-- `.venv/`
-- `logs/`
-- `__pycache__/`
-- private `config/wok_credentials.json`
-- the original PyQt application files
-- the old gripper web-control entry point
-
-## Starting The Server
-
-On the robot PC:
-
-```bash
-cd /home/cvlab/NextRobot_AutoWok_TwoHands_WebControl
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-python web_control_two_hands.py
-```
-
-On the current lab machine, the server is usually run with the existing project virtual environment instead:
-
-```bash
-cd /home/cvlab/NextRobot_AutoWok_TwoHands_WebControl
-.venv/bin/python web_control_two_hands.py
-```
-
-Open the UI from a browser on the same LAN:
+## Repository layout
 
 ```text
-http://192.168.1.154:8090
+web_control_two_hands.py          HTTP server and API handlers
+web_control_two_hands_ui.html     Browser control panel
+web_control_api_docs.html         API reference served at /api-docs
+hardware/plc_station.py           FINS/UDP client and register map
+hardware/dual_arm/                Arm and LinkerHand controllers
+config/hardware_config.json       Non-secret hardware configuration
+config/wok_credentials.example.json
+data/dual_arm_steps/              Recorded movement data
+libs/                             Bundled vendor SDKs
+scripts/setup_linux.sh            Linux bootstrap helper
+tests/                            PLC protocol and browser checks
 ```
 
-Open the API docs:
+Runtime logs, virtual environments, caches, local wok credentials, and editor
+files are ignored by Git.
 
-```text
-http://192.168.1.154:8090/api-docs
-```
+## Requirements
 
-For an SSH session that should keep running after the terminal exits:
+- Linux x86-64 robot workstation
+- Python 3 with `venv`
+- Node.js only for the optional browser syntax test
+- Network access to the arm, PLC, and NextRobot cloud API
+- SocketCAN interface for the LinkerHands
+- Packages in `requirements.txt`
+
+## Fresh Linux installation
 
 ```bash
-cd /home/cvlab/NextRobot_AutoWok_TwoHands_WebControl
-nohup .venv/bin/python web_control_two_hands.py >/tmp/web_control_two_hands_run.log 2>&1 &
+git clone https://github.com/ashcodei/robot-station-control.git
+cd robot-station-control
+bash scripts/setup_linux.sh
 ```
 
-Check it:
+The setup script repairs the bundled `liblbot_api.so` link when Git or ZIP
+extraction has materialized it as a 20-byte text placeholder, creates `.venv`,
+and installs the requirements. It does not configure networking or start the
+application.
+
+### Configure SocketCAN
+
+Bring up the hand CAN interface before starting the server:
 
 ```bash
-ss -ltnp | grep ':8090 '
-curl http://127.0.0.1:8090/api/execution/status
+sudo ip link set can0 down 2>/dev/null || true
+sudo ip link set can0 up type can bitrate 1000000
+ip -details link show can0
 ```
 
-Stop it:
+The bundled LinkerHand SDK reads its SocketCAN sudo password from
+`libs/linkerhand-python-sdk-main/LinkerHand/config/setting.yaml`. Review that
+workstation-specific value before deployment.
 
-```bash
-pkill -f web_control_two_hands.py
-```
+## Hardware configuration
 
-## Configuration
-
-Hardware settings live in:
-
-```text
-config/hardware_config.json
-```
-
-The important values for this web control are:
+Edit `config/hardware_config.json` for the workstation:
 
 ```json
 {
@@ -113,23 +98,43 @@ The important values for this web control are:
     "baudrate": 1000000,
     "left_hand_id": 1,
     "right_hand_id": 2
+  },
+  "plc_station": {
+    "protocol": "FINS_UDP",
+    "host": "192.168.250.10",
+    "port": 9600,
+    "destination_node": 10,
+    "source_node": 0,
+    "timeout": 1.0,
+    "real_word_order": "little",
+    "heartbeat_enabled": true,
+    "heartbeat_interval": 1.0
   }
 }
 ```
 
-Wok cloud credentials should be kept out of Git. Create this file locally on the robot PC:
+`source_node: 0` derives the FINS source node from the last octet of the local
+address used to reach the PLC. Confirm the source node, float word order, pulse
+behavior, units, ranges, and interlocks with the PLC vendor before commissioning.
 
-```text
-config/wok_credentials.json
+The workstation needs a working route to `192.168.250.10`. A disconnected
+Ethernet link or route through Wi-Fi produces `TimeoutError: timed out`:
+
+```bash
+ip -br address
+ip route get 192.168.250.10
+ping -c 2 192.168.250.10
 ```
 
-Use the example as a template:
+## Wok credentials
 
-```text
-config/wok_credentials.example.json
+Real credentials must not be committed:
+
+```bash
+cp config/wok_credentials.example.json config/wok_credentials.json
 ```
 
-The server also accepts environment variables:
+Fill the ignored local file, or use environment variables:
 
 ```bash
 export WOK_API_HOST=https://api.nextrobot.com
@@ -139,178 +144,101 @@ export WOK_RESTAURANT_ID=...
 export WOK_MACHINE_SN=...
 ```
 
-## Arms
+## Start and stop
 
-The dual arms are handled by `hardware/dual_arm/dual_arm_controller.py`. That controller wraps the bundled lbot SDK in:
+```bash
+.venv/bin/python web_control_two_hands.py
+```
+
+Open `http://<workstation-ip>:8090` or
+`http://<workstation-ip>:8090/api-docs`.
+
+For a background session:
+
+```bash
+nohup .venv/bin/python web_control_two_hands.py \
+  >/tmp/robot-station-control.log 2>&1 &
+```
+
+Check and stop:
+
+```bash
+ss -ltnp | grep ':8090 '
+curl http://127.0.0.1:8090/api/status
+pkill -f web_control_two_hands.py
+```
+
+Do not run another application that owns the same arm or CAN hardware.
+
+## PLC startup behavior
+
+Starting the server does not command PLC outputs. The UI initially performs
+status reads. **Connect PLC** starts the host heartbeat write to `D3002`; it
+does not initialize or move equipment.
+
+- Jog commands are written only while a jog button is held.
+- Home, initialization, and auxiliary commands require confirmation.
+- Auxiliary commands are currently 150 ms pulses; confirm this with the vendor.
+- Advanced I/O writes are locked in the browser by default.
+- Existing PLC output or sequence state is not reset when the app opens.
+
+For initial commissioning, keep drives disabled or the emergency stop engaged,
+verify read-only feedback, and test one command at a time.
+
+## PLC API
+
+The full reference is at `/api-docs`.
 
 ```text
-libs/api_lk73_v1.0.1/Python
+GET  /api/plc/map
+GET  /api/plc/status
+POST /api/plc/connect
+POST /api/plc/servo/speed
+POST /api/plc/servo/jog
+POST /api/plc/servo/home
+POST /api/plc/aux
+POST /api/plc/master
+POST /api/plc/write
+POST /api/plc/pulse
 ```
 
-When the browser calls `POST /api/arm/connect`, the server opens a connection to the controller IP in `hardware_config.json`. Once connected, the lbot state monitor callback continuously updates the latest joint state for both arms. The web UI and API read from that live state cache.
+Advanced writes are restricted to the workbook-derived host-to-PLC allowlist.
 
-Useful telemetry endpoints:
+## Tests
 
-```text
-GET /api/status
-GET /api/arm/joints
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+node tests/check_ui.mjs
+.venv/bin/python -m py_compile web_control_two_hands.py hardware/plc_station.py
+git diff --check
 ```
 
-Joint values are reported in radians. Each arm has seven joints:
+PLC unit tests use a local fake UDP server and do not move hardware.
 
-```json
-{
-  "left": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-  "right": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-}
-```
+## Preparing a GitHub update
 
-Recorded step playback uses `smooth_replay(...)`, which streams joint targets through `joint_follow`. The dedicated test-pose path uses blocking moves pose by pose, which is easier to watch during bring-up.
-
-Every movement started by the web server is tracked:
-
-```text
-GET /api/execution/status
-```
-
-Clients should poll that endpoint and wait until `execution.running` becomes `false`. The final state is one of `completed`, `stopped`, or `failed`.
-
-## Hands
-
-The two hands are handled by `hardware/dual_arm/linker_hand_controller.py`, using the bundled LinkerHand SDK:
-
-```text
-libs/linkerhand-python-sdk-main
-```
-
-Both hands use the CAN interface configured in `hardware_config.json`, currently `can0`.
-
-Connect one or both hands:
-
-```text
-POST /api/hand/connect
-```
-
-Examples:
-
-```json
-{"side": "left"}
-{"side": "right"}
-{}
-```
-
-Set all six fingers on one hand:
-
-```text
-POST /api/hand/set
-```
-
-Examples:
-
-```json
-{"side": "left", "value": 255}
-{"side": "right", "value": 0}
-```
-
-For the LinkerHands, `255` is open and `0` is closed. Recorded left-hand and right-hand positions are applied during step replay. Recorded gripper fields from older pose files are ignored by this server.
-
-## Wok
-
-The web control talks to the wok through the NextRobot cloud API. It does not use the local Modbus RTU wok controller from the larger desktop application.
-
-The flow is:
-
-1. Load credentials from `config/wok_credentials.json` or `WOK_*` environment variables.
-2. Log in to the NextRobot API and cache the bearer token in memory.
-3. Select the configured machine serial number, or the first robot returned by the account.
-4. Probe the machine with `GET ROBOT STATUS`.
-5. Load seasonings for the selected robot type.
-
-The general command endpoint is:
-
-```text
-POST /api/wok/action
-```
-
-Examples:
-
-```json
-{"action": "GET ROBOT STATUS", "payload": null}
-{"action": "START HEATING", "payload": {"temperature": 210}}
-{"action": "ROTATE WOK", "payload": {"speed": 1500, "direction": "clockwise"}}
-{"action": "TILT WOK", "payload": {"angle": 45}}
-{"action": "DISPENSE SEASONING", "payload": {"seasonings": [{"id": 1, "weight": 10}]}}
-```
-
-If the cloud returns a command id, poll:
-
-```text
-POST /api/wok/command
-```
-
-with:
-
-```json
-{"id": "command-id"}
-```
-
-## Recorded Steps
-
-Recorded dual-arm steps are loaded from:
-
-```text
-data/dual_arm_steps/dual_arm_poses.json
-```
-
-The web UI asks for the step list with:
-
-```text
-GET /api/arm/steps
-```
-
-Run a step:
-
-```text
-POST /api/arm/run_step
-```
-
-Example:
-
-```json
-{
-  "name": "test_pose_1",
-  "speed": 1.5,
-  "effort_limit": 3.5
-}
-```
-
-The replay code converts each recorded pose into left/right joint waypoints, streams the arm motion, and applies hand commands at the waypoints.
-
-## API Reference
-
-Run the server and open:
-
-```text
-http://192.168.1.154:8090/api-docs
-```
-
-That page includes payloads, response examples, and small client snippets.
-
-## Before Pushing
-
-Check that no private files were added:
+Before committing:
 
 ```bash
 git status --short
+git diff --check
+git diff --stat
 git check-ignore -v config/wok_credentials.json
+git grep -n -i -E 'password[[:space:]]*[:=]|client_secret[[:space:]]*[:=]'
 ```
 
-The credentials file should be ignored. Commit the example credentials file, not the real one.
+Review every match: placeholder field names are expected; real secrets are not.
+Then create a branch, commit, and push:
 
-## Safety
+```bash
+git switch -c codex/station-plc-controls
+git add README.md .gitattributes scripts tests hardware/plc_station.py \
+  config/hardware_config.json web_control_two_hands.py \
+  web_control_two_hands_ui.html web_control_api_docs.html \
+  libs/linkerhand-python-sdk-main/LinkerHand/config/setting.yaml
+git status --short
+git commit -m "Add English station PLC controls"
+git push -u origin codex/station-plc-controls
+```
 
-This server has no authentication layer. Keep it on a trusted lab network.
-
-Do not run multiple hardware owners at once. If the PyQt GUI is connected to the same arms or CAN interface, stop it before starting this server.
-
-Movement endpoints operate real hardware. Keep the workspace clear before calling initialization, zero, test pose, or recorded step replay.
+Open a pull request and merge it after review and hardware commissioning.

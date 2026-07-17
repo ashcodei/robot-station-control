@@ -75,6 +75,7 @@
       <a href="#execution">Execution State</a>
       <a href="#arms">Arm Control</a>
       <a href="#hands">Hand Control</a>
+      <a href="#plc">Station PLC</a>
       <a href="#wok">Wok Control</a>
       <a href="#examples">Client Examples</a>
       <a href="#safety">Safety Notes</a>
@@ -83,8 +84,8 @@
       <section id="overview">
         <h2>Overview</h2>
         <p>Base URL from the robot PC/LAN:</p>
-        <pre><code>http://192.168.1.154:8090</code></pre>
-        <p>This server controls the Lingzu dual arms, two LinkerHands, and the NextRobot wok. The copied two-hands version intentionally removes the gripper UI and gripper API routes.</p>
+        <pre><code>http://&lt;workstation-ip&gt;:8090</code></pre>
+        <p>This server controls the Lingzu dual arms, two LinkerHands, the Omron station PLC, and the NextRobot wok. The copied two-hands version intentionally removes the gripper UI and gripper API routes.</p>
         <div class="note warn"><b>Important:</b> motion endpoints operate real hardware. Do not call movement endpoints unless the area is clear and the robot is ready.</div>
       </section>
 
@@ -227,6 +228,47 @@
 {"side": "right", "value": 0}</code></pre>
       </section>
 
+      <section id="plc">
+        <h2>Station PLC</h2>
+        <div class="note warn"><b>Commissioning required:</b> confirm units, limits, FINS source node, float word order, pulse behavior, and interlocks with the PLC vendor before issuing live commands.</div>
+
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/plc/map</code></div>
+        <p>Returns the English 785-register FINS/UDP map, axis metadata, auxiliary equipment metadata, and configured PLC endpoint.</p>
+
+        <div class="endpoint"><span class="method get">GET</span><code class="path">/api/plc/status</code></div>
+        <p>Reads live axis, auxiliary, liquid-level, heartbeat, master-state, and active-alarm feedback. A timeout means no FINS/UDP response was received.</p>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/connect</code></div>
+        <p>Checks PLC communication and starts the configured host heartbeat. It does not initialize or move equipment.</p>
+        <pre><code>{}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/servo/speed</code></div>
+        <pre><code>{"axis": "robot_lift", "speed_type": "manual", "value": 10.0}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/servo/jog</code></div>
+        <p>Sets or clears a hold-to-jog bit. Always clear an active jog command on release.</p>
+        <pre><code>{"axis": "robot_lift", "direction": "positive", "active": true}
+{"axis": "robot_lift", "direction": "positive", "active": false}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/servo/home</code></div>
+        <pre><code>{"axis": "robot_lift"}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/aux</code></div>
+        <p>Pulses one of the two commands defined for an auxiliary device.</p>
+        <pre><code>{"device": "water_pump", "action": 0}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/master</code></div>
+        <pre><code>{"action": "initialize"}
+{"action": "clear_faults"}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/write</code></div>
+        <p>Advanced allowlisted write. Address and type must match the workbook-derived host-to-PLC map.</p>
+        <pre><code>{"address": "D1033", "type": "REAL", "value": 10.0}</code></pre>
+
+        <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/pulse</code></div>
+        <pre><code>{"address": "D3001.3", "duration": 0.15}</code></pre>
+      </section>
+
       <section id="wok">
         <h2>Wok Control</h2>
         <div class="endpoint"><span class="method get">GET</span><code class="path">/api/wok/config_get</code></div>
@@ -267,7 +309,7 @@
       <section id="examples">
         <h2>Client Examples</h2>
         <h3>Poll Until Movement Completes</h3>
-        <pre><code>BASE=http://192.168.1.154:8090
+        <pre><code>BASE=http://&lt;workstation-ip&gt;:8090
 curl -s -X POST "$BASE/api/arm/test_pose" -H "Content-Type: application/json" -d '{}'
 
 while true; do
@@ -277,7 +319,7 @@ while true; do
 done</code></pre>
 
         <h3>JavaScript Fetch</h3>
-        <pre><code>const base = "http://192.168.1.154:8090";
+        <pre><code>const base = "http://&lt;workstation-ip&gt;:8090";
 
 await fetch(`${base}/api/arm/run_step`, {
   method: "POST",
@@ -298,7 +340,7 @@ const timer = setInterval(async () =&gt; {
 import urllib.request
 import json
 
-BASE = "http://192.168.1.154:8090"
+BASE = "http://&lt;workstation-ip&gt;:8090"
 
 def post(path, body):
     req = urllib.request.Request(
@@ -334,5 +376,3 @@ while True:
 </main>
 </body>
 </html>
-
-

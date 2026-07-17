@@ -113,6 +113,17 @@
     "websocket_enabled": true,
     "status_broadcast_interval": 0.1
   },
+  "plc_station": {
+    "protocol": "FINS_UDP",
+    "host": "192.168.250.10",
+    "port": 9600,
+    "destination_node": 10,
+    "source_node": 0,
+    "timeout": 1.0,
+    "real_word_order": "little",
+    "heartbeat_enabled": true,
+    "heartbeat_interval": 1.0
+  },
   "gui": {
     "window_width": 1600,
     "window_height": 900,

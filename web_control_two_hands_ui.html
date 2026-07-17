@@ -104,6 +104,24 @@
     box-shadow:0 8px 22px rgba(15,23,42,.12)}
   #movewarn svg{width:18px;height:18px}
   #movewarn.on{display:flex}
+  .plc-section{margin-top:14px;background:#eef1f5;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .plc-head{display:flex;align-items:center;gap:10px;padding:4px 4px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .plc-head h2{font-size:1rem;margin:0}.plc-head .hint{margin:0;color:var(--muted);font-size:.75rem}
+  .plc-head .actions{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap}
+  .plc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+  @media(max-width:950px){.plc-grid{grid-template-columns:1fr}}
+  .axis-card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
+  .axis-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .axis-head h3{margin:0;font-size:.94rem}.status-chips{display:flex;gap:5px;flex-wrap:wrap}
+  .chip{font-size:.67rem;border:1px solid var(--line);border-radius:999px;padding:2px 7px;background:#f8fafc;color:var(--muted)}
+  .chip.ok{border-color:#a8d5ba;background:#eef8f1;color:#17613a}.chip.bad{border-color:#e4aea9;background:#fff1ef;color:#9f2f27}
+  .plc-wide{grid-column:1/-1}.aux-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:7px}
+  .aux-item{border:1px solid var(--line);border-radius:5px;padding:8px;background:#f8fafc}.aux-title{display:flex;justify-content:space-between;gap:6px;font-size:.78rem;font-weight:650}
+  .alarm-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px}.alarm{font-size:.76rem;border-left:4px solid var(--bad);background:#fff1ef;padding:7px 9px;border-radius:4px}
+  .io-tools{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.io-table{width:100%;border-collapse:collapse;font-size:.72rem;margin-top:8px}
+  .io-table th,.io-table td{text-align:left;padding:6px 7px;border-bottom:1px solid var(--line);vertical-align:middle}.io-table th{background:#eef1f5;position:sticky;top:0}
+  .io-scroll{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:5px}.io-actions{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.io-actions input{height:27px;width:92px}
+  .io-actions .btn{height:27px;padding:0 8px;font-size:.72rem}.danger-note{color:#9f2f27;font-size:.72rem}
 </style>
 </head>
 <body>
@@ -328,6 +346,52 @@
     </div><!-- /col c-wok -->
 
   </div><!-- /columns -->
+  <section class="plc-section" aria-labelledby="plc-title">
+    <div class="plc-head">
+      <span class="dot idle" id="d-plc"></span>
+      <div><h2 id="plc-title">Station PLC Controls</h2><p class="hint" id="plc-endpoint">FINS/UDP · 192.168.250.10:9600 · node 10</p></div>
+      <div class="actions">
+        <span class="badge" id="plc-connection">Disconnected</span>
+        <button class="btn" id="btn-plc-connect" onclick="plcConnect()">Connect PLC</button>
+        <button class="btn ghost" onclick="pollPlc(true)">Refresh</button>
+      </div>
+    </div>
+    <div class="plc-grid">
+      <div class="card plc-wide">
+        <div class="axis-head"><h3>Station Master</h3><div class="status-chips" id="plc-master-chips"></div></div>
+        <div class="row">
+          <button class="btn init" onclick="plcMaster('initialize')">Initialize Station</button>
+          <button class="btn amber" onclick="plcMaster('clear_faults')">Clear Faults</button>
+          <span class="badge">Liquid level 1: <b id="plc-level-1">—</b></span>
+          <span class="badge">Liquid level 2: <b id="plc-level-2">—</b></span>
+          <span class="badge">PLC heartbeat: <b id="plc-heartbeat">—</b></span>
+        </div>
+      </div>
+      <div id="plc-axes" class="plc-wide plc-grid" style="margin-top:0"></div>
+      <div class="card plc-wide">
+        <h3>Auxiliary Equipment</h3>
+        <p class="hint">Commands are momentary pulses. The indicators show PLC position/state feedback.</p>
+        <div class="aux-grid" id="plc-aux"></div>
+      </div>
+      <div class="card plc-wide">
+        <div class="axis-head"><h3>Active Alarms</h3><span class="badge" id="plc-alarm-count">0</span></div>
+        <div class="alarm-list" id="plc-alarms"><span class="hint">No active alarms.</span></div>
+      </div>
+      <div class="card plc-wide">
+        <details class="collapse">
+          <summary class="csum"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>Advanced I/O Register Browser</summary>
+          <p class="hint">Complete English register map from the workbook, including reserved addresses. Reserved writes are intended only for PLC commissioning.</p>
+          <div class="io-tools">
+            <label class="field">Search<input id="plc-io-search" type="search" placeholder="Name, group, or D address" oninput="renderPlcIo()"></label>
+            <label class="field">Direction<select id="plc-io-direction" onchange="renderPlcIo()"><option value="all">All</option><option value="to_plc">Host → PLC</option><option value="from_plc">PLC → Host</option></select></label>
+            <label style="font-size:.75rem"><input id="plc-show-reserved" type="checkbox" onchange="renderPlcIo()"> Include reserved addresses</label>
+            <label class="danger-note"><input id="plc-advanced-unlock" type="checkbox" onchange="renderPlcIo()"> Unlock advanced writes</label>
+          </div>
+          <div class="io-scroll"><table class="io-table"><thead><tr><th>Group</th><th>Name</th><th>Address</th><th>Type</th><th>Direction</th><th>Control</th></tr></thead><tbody id="plc-io-body"></tbody></table></div>
+        </details>
+      </div>
+    </div>
+  </section>
 </main>
 <div id="toasts"></div>
 
@@ -633,11 +697,91 @@ async function wokStatusLoop(){
 }
 
 // ───────── init ─────────
+// Station PLC controls. Labels are intentionally English because the source
+// workbook is Chinese and this operator UI is for English-speaking users.
+let PLC_MAP=null, PLC_STATUS=null, _plcBusy=false;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function loadPlcMap(){
+  const j=await api('/api/plc/map','GET');
+  if(!j||j.ok===false)return;
+  PLC_MAP=j;
+  document.getElementById('plc-endpoint').textContent=`${j.protocol} · ${j.host}:${j.port} · node ${j.destination_node}`;
+  renderPlcAxes(); renderPlcAux(); renderPlcIo();
+}
+function renderPlcAxes(){
+  if(!PLC_MAP)return;
+  const root=document.getElementById('plc-axes');root.innerHTML='';
+  Object.entries(PLC_MAP.axes).forEach(([key,a])=>{
+    const d=document.createElement('div');d.className='axis-card';
+    d.innerHTML=`<div class="axis-head"><h3>${esc(a.name)}</h3><div class="status-chips"><span class="chip" id="plc-${key}-pos">Position —</span><span class="chip" id="plc-${key}-home">Not homed</span><span class="chip" id="plc-${key}-enabled">Disabled</span><span class="chip" id="plc-${key}-alarm">No alarm</span></div></div>
+      <div class="row"><label class="field">Manual speed<input type="number" step="0.01" id="plc-${key}-manual"></label><button class="btn ghost" onclick="plcSpeed('${key}','manual')">Set</button><label class="field">Automatic speed<input type="number" step="0.01" id="plc-${key}-automatic"></label><button class="btn ghost" onclick="plcSpeed('${key}','automatic')">Set</button></div>
+      <div class="row"><button class="btn grey" data-jog onpointerdown="plcJog('${key}','negative',true)" onpointerup="plcJog('${key}','negative',false)" onpointercancel="plcJog('${key}','negative',false)" onpointerleave="plcJog('${key}','negative',false)">Hold: ${esc(a.negative)}</button><button class="btn grey" data-jog onpointerdown="plcJog('${key}','positive',true)" onpointerup="plcJog('${key}','positive',false)" onpointercancel="plcJog('${key}','positive',false)" onpointerleave="plcJog('${key}','positive',false)">Hold: ${esc(a.positive)}</button><button class="btn amber" onclick="plcHome('${key}')">Home Axis</button></div>`;
+    root.appendChild(d);
+  });
+}
+function renderPlcAux(){
+  if(!PLC_MAP)return;
+  const root=document.getElementById('plc-aux');root.innerHTML='';
+  Object.entries(PLC_MAP.auxiliary).forEach(([key,a])=>{
+    const d=document.createElement('div');d.className='aux-item';
+    d.innerHTML=`<div class="aux-title"><span>${esc(a.name)}</span><span><span class="dot idle" id="plc-aux-${key}-0"></span> <span class="dot idle" id="plc-aux-${key}-1"></span></span></div><div class="row"><button class="btn" onclick="plcAux('${key}',0)">${esc(a.actions[0])}</button><button class="btn grey" onclick="plcAux('${key}',1)">${esc(a.actions[1])}</button></div>`;
+    root.appendChild(d);
+  });
+}
+async function plcConnect(){
+  const b=document.getElementById('btn-plc-connect');b.disabled=true;b.textContent='Connecting…';
+  const j=await api('/api/plc/connect','POST',{});
+  b.disabled=false;b.textContent='Connect PLC';
+  if(j&&j.ok!==false){toast('PLC connected','ok');pollPlc(true);}
+}
+async function pollPlc(showError=false){
+  if(_plcBusy)return;_plcBusy=true;
+  try{
+    const r=await fetch('/api/plc/status');const j=await r.json();PLC_STATUS=j;renderPlcStatus(j);
+    if(showError&&j.connected===false)toast(j.error||'PLC unavailable','bad');
+  }catch(e){renderPlcStatus({connected:false,error:String(e),axes:{},auxiliary:{},master:{},active_alarms:[]});}
+  finally{_plcBusy=false;}
+}
+function chip(id,on,yes,no,bad=false){const e=document.getElementById(id);if(!e)return;e.textContent=on?yes:no;e.className='chip '+(on?(bad?'bad':'ok'):'');}
+function renderPlcStatus(s){
+  const connected=!!s.connected;setDot('d-plc',connected?'ok':'idle');
+  const c=document.getElementById('plc-connection');c.textContent=connected?'Connected':(s.error||'Disconnected');
+  Object.entries(s.axes||{}).forEach(([key,a])=>{
+    const p=document.getElementById(`plc-${key}-pos`);if(p)p.textContent=`Position ${a.current_position}`;
+    chip(`plc-${key}-home`,a.homed,'Homed','Not homed');chip(`plc-${key}-enabled`,a.enabled,'Enabled','Disabled');chip(`plc-${key}-alarm`,a.alarm,'Axis alarm','No alarm',true);
+  });
+  Object.entries(s.auxiliary||{}).forEach(([key,a])=>a.states.forEach((on,i)=>{const d=document.getElementById(`plc-aux-${key}-${i}`);if(d)d.className='dot '+(on?'ok':'idle');}));
+  const m=s.master||{};document.getElementById('plc-level-1').textContent=m.liquid_level_1??'—';document.getElementById('plc-level-2').textContent=m.liquid_level_2??'—';document.getElementById('plc-heartbeat').textContent=m.plc_heartbeat??'—';
+  const chips=document.getElementById('plc-master-chips');chips.innerHTML=`<span class="chip ${m.initializing?'ok':''}">${m.initializing?'Initializing':'Idle'}</span><span class="chip ${m.initialized?'ok':''}">${m.initialized?'Initialized':'Not initialized'}</span><span class="chip ${m.fault?'bad':''}">${m.fault?'Fault active':'No master fault'}</span>`;
+  const alarms=s.active_alarms||[];document.getElementById('plc-alarm-count').textContent=alarms.length;document.getElementById('plc-alarms').innerHTML=alarms.length?alarms.map(a=>`<div class="alarm"><b>${esc(a.address)}</b> · ${esc(a.name)}</div>`).join(''):'<span class="hint">No active alarms.</span>';
+}
+async function plcSpeed(axis,speed_type){const v=+document.getElementById(`plc-${axis}-${speed_type}`).value;if(!Number.isFinite(v))return toast('Enter a valid speed','warn');await api('/api/plc/servo/speed','POST',{axis,speed_type,value:v},'sent');}
+async function plcJog(axis,direction,active){await api('/api/plc/servo/jog','POST',{axis,direction,active});}
+async function plcHome(axis){if(confirm(`Home ${PLC_MAP.axes[axis].name}? The axis will move.`))await api('/api/plc/servo/home','POST',{axis},'sent');}
+async function plcAux(device,action){const a=PLC_MAP.auxiliary[device];if(confirm(`${a.actions[action]} ${a.name}?`))await api('/api/plc/aux','POST',{device,action},'sent');}
+async function plcMaster(action){const msg=action==='initialize'?'Initialize the complete station? Equipment may move.':'Clear all PLC faults?';if(confirm(msg))await api('/api/plc/master','POST',{action},'sent');}
+function renderPlcIo(){
+  if(!PLC_MAP)return;const q=document.getElementById('plc-io-search').value.trim().toLowerCase(),dir=document.getElementById('plc-io-direction').value,showReserved=document.getElementById('plc-show-reserved').checked,unlocked=document.getElementById('plc-advanced-unlock').checked;
+  const rows=PLC_MAP.registers.filter(r=>(showReserved||!r.reserved)&&(dir==='all'||r.direction===dir)&&(!q||`${r.group} ${r.name} ${r.address}`.toLowerCase().includes(q)));
+  document.getElementById('plc-io-body').innerHTML=rows.map((r,i)=>{
+    let control='<span class="hint">Read-only</span>';
+    if(r.direction==='to_plc')control=r.data_type==='BOOL'?`<div class="io-actions"><button class="btn" ${unlocked?'':'disabled'} onclick="plcRawBool('${r.address}',true)">On</button><button class="btn grey" ${unlocked?'':'disabled'} onclick="plcRawBool('${r.address}',false)">Off</button><button class="btn amber" ${unlocked?'':'disabled'} onclick="plcRawPulse('${r.address}')">Pulse</button></div>`:`<div class="io-actions"><input type="number" step="${r.data_type==='REAL'?'any':'1'}" id="plc-raw-${i}"><button class="btn" ${unlocked?'':'disabled'} onclick="plcRawValue('${r.address}','${r.data_type}','plc-raw-${i}')">Write</button></div>`;
+    return `<tr><td>${esc(r.group)}</td><td>${esc(r.name)}${r.reserved?' <span class="badge">Reserved</span>':''}</td><td><code>${esc(r.address)}</code></td><td>${r.data_type}</td><td>${r.direction==='to_plc'?'Host → PLC':'PLC → Host'}</td><td>${control}</td></tr>`;
+  }).join('');
+}
+async function plcRawBool(address,value){await api('/api/plc/write','POST',{address,type:'BOOL',value},'sent');}
+async function plcRawPulse(address){await api('/api/plc/pulse','POST',{address},'sent');}
+async function plcRawValue(address,type,id){const value=+document.getElementById(id).value;if(!Number.isFinite(value))return toast('Enter a valid value','warn');await api('/api/plc/write','POST',{address,type,value},'sent');}
+
 applyI18n();
 wokLoadConfig();
+loadPlcMap();
 poll();
+pollPlc();
 setInterval(poll,1500);
 setInterval(wokStatusLoop,5000);
+setInterval(pollPlc,2500);
 </script>
 </body>
 </html>

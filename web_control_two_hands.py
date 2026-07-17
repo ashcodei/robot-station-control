@@ -30,11 +30,18 @@ from hardware.dual_arm.dual_arm_controller import DualArmController, ArmSide
 from hardware.dual_arm.linker_hand_controller import LinkerHandController, HandSide
 from hardware.dual_arm.poses import DualArmPoseManager
 from hardware.dual_arm.recorded_pose import RecordedPose
+from hardware.plc_station import AXES, AUXILIARY, StationPlcController
 
 logger = get_logger("web_control")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8090
+
+try:
+    with open(os.path.join(HERE, "config", "hardware_config.json"), encoding="utf-8") as f:
+        _hardware_config = json.load(f)
+except Exception:
+    _hardware_config = {}
 
 # ──────────────────────────────────────────────────────────────────────────
 # Hardware singletons (this process owns the hardware while running)
@@ -42,6 +49,7 @@ PORT = 8090
 ARM = DualArmController()
 HAND = LinkerHandController()
 POSES = DualArmPoseManager()
+PLC = StationPlcController(_hardware_config.get("plc_station", {}))
 
 _exec_stop = threading.Event()      # aborts a running pose-step execution
 _exec_thread: threading.Thread | None = None
@@ -704,6 +712,75 @@ def api_wok_command(body):
     return {"resp": WOK.get_command_status(cid)}
 
 
+def api_plc_map(_):
+    return {"ok": True, **PLC.map_payload()}
+
+
+def api_plc_connect(_):
+    heartbeat = PLC.connect()
+    return {"ok": True, "msg": "PLC connected", "plc_heartbeat": heartbeat}
+
+
+def api_plc_status(_):
+    return {"ok": True, **PLC.status()}
+
+
+def api_plc_write(body):
+    PLC.write(str(body["address"]), str(body["type"]), body.get("value"))
+    return {"ok": True}
+
+
+def api_plc_pulse(body):
+    PLC.pulse(str(body["address"]), float(body.get("duration", 0.15)))
+    return {"ok": True}
+
+
+def api_plc_servo_move(body):
+    target = body.get("target")
+    PLC.move_servo(str(body["axis"]), int(body["position"]), None if target in (None, "") else float(target))
+    return {"ok": True}
+
+
+def api_plc_servo_speed(body):
+    axis = AXES[str(body["axis"])]
+    speed_type = str(body.get("speed_type", "manual"))
+    offset = 33 if speed_type == "manual" else 35
+    PLC.write(f"D{axis['command_base'] + offset}", "REAL", float(body["value"]))
+    return {"ok": True}
+
+
+def api_plc_servo_jog(body):
+    axis = AXES[str(body["axis"])]
+    direction = str(body["direction"])
+    bit = 0 if direction == "negative" else 1
+    PLC.write(f"D{axis['command_base'] + 37}.{bit}", "BOOL", bool(body.get("active")))
+    return {"ok": True}
+
+
+def api_plc_servo_home(body):
+    axis = AXES[str(body["axis"])]
+    PLC.pulse(f"D{axis['command_base'] + 37}.2")
+    return {"ok": True}
+
+
+def api_plc_aux(body):
+    item = AUXILIARY[str(body["device"])]
+    action = int(body["action"])
+    if action not in (0, 1):
+        raise ValueError("Auxiliary action must be 0 or 1")
+    PLC.pulse(item[3 + action])
+    return {"ok": True}
+
+
+def api_plc_master(body):
+    action = str(body["action"])
+    address = {"initialize": "D3001.2", "clear_faults": "D3001.3"}.get(action)
+    if not address:
+        raise ValueError("Unknown station master action")
+    PLC.pulse(address)
+    return {"ok": True}
+
+
 ROUTES = {
     "/api/status": api_status,
     "/api/arm/connect": api_arm_connect,
@@ -725,6 +802,17 @@ ROUTES = {
     "/api/wok/seasonings": api_wok_seasonings,
     "/api/wok/action": api_wok_action,
     "/api/wok/command": api_wok_command,
+    "/api/plc/map": api_plc_map,
+    "/api/plc/connect": api_plc_connect,
+    "/api/plc/status": api_plc_status,
+    "/api/plc/write": api_plc_write,
+    "/api/plc/pulse": api_plc_pulse,
+    "/api/plc/servo/move": api_plc_servo_move,
+    "/api/plc/servo/speed": api_plc_servo_speed,
+    "/api/plc/servo/jog": api_plc_servo_jog,
+    "/api/plc/servo/home": api_plc_servo_home,
+    "/api/plc/aux": api_plc_aux,
+    "/api/plc/master": api_plc_master,
 }
 
 
@@ -786,6 +874,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def _graceful_shutdown():
     """On Ctrl+C: ease the arms to zero (contact limit on, hold+resume), then disable."""
+    PLC.stop()
+    for axis in AXES.values():
+        for bit in (0, 1):
+            try:
+                PLC.write(f"D{axis['command_base'] + 37}.{bit}", "BOOL", False)
+            except Exception:
+                pass
     try:
         if not (ARM and ARM.is_ready()):
             return
