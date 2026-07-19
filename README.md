@@ -21,11 +21,17 @@ browser UI and JSON API on port `8090`.
   - rotation motor, service hatches, pump, fan, purifier, valve, garbage
     disposal, and wastewater processor
   - initialization, fault reset, liquid levels, heartbeat, and alarms
-  - complete 785-register workbook transcription in Advanced I/O
+  - complete 497-register revised-workbook transcription in Advanced I/O
 
-The PLC's sixteen unnamed position slots remain only in Advanced I/O. The
-vendor spreadsheet does not define their purpose, units, limits, or safe values,
-so they are not normal operator controls.
+The PLC's eight unnamed position slots remain only in Advanced I/O. The vendor
+spreadsheet does not define their purpose, units, limits, or safe values, so
+they are not normal operator controls.
+
+The revised sheet labels 64 reserved, 4-byte servo slots as `Reserved REAL`
+while its data-type column says `BOOL`. The code treats those word-addressed
+slots as `REAL`, consistent with their label and size; they remain hidden unless
+reserved Advanced I/O is explicitly shown and unlocked. Confirm this vendor
+sheet inconsistency before using those reserved addresses.
 
 ## Repository layout
 
@@ -173,7 +179,7 @@ Do not run another application that owns the same arm or CAN hardware.
 ## PLC startup behavior
 
 Starting the server does not command PLC outputs. The UI initially performs
-status reads. **Connect PLC** starts the host heartbeat write to `D3002`; it
+status reads. **Connect PLC** starts the host heartbeat write to `D1802`; it
 does not initialize or move equipment.
 
 - Jog commands are written only while a jog button is held.

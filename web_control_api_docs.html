@@ -233,7 +233,7 @@
         <div class="note warn"><b>Commissioning required:</b> confirm units, limits, FINS source node, float word order, pulse behavior, and interlocks with the PLC vendor before issuing live commands.</div>
 
         <div class="endpoint"><span class="method get">GET</span><code class="path">/api/plc/map</code></div>
-        <p>Returns the English 785-register FINS/UDP map, axis metadata, auxiliary equipment metadata, and configured PLC endpoint.</p>
+        <p>Returns the English 497-register revised FINS/UDP map, axis metadata, auxiliary equipment metadata, and configured PLC endpoint.</p>
 
         <div class="endpoint"><span class="method get">GET</span><code class="path">/api/plc/status</code></div>
         <p>Reads live axis, auxiliary, liquid-level, heartbeat, master-state, and active-alarm feedback. A timeout means no FINS/UDP response was received.</p>
@@ -263,10 +263,10 @@
 
         <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/write</code></div>
         <p>Advanced allowlisted write. Address and type must match the workbook-derived host-to-PLC map.</p>
-        <pre><code>{"address": "D1033", "type": "REAL", "value": 10.0}</code></pre>
+        <pre><code>{"address": "D1017", "type": "REAL", "value": 10.0}</code></pre>
 
         <div class="endpoint"><span class="method post">POST</span><code class="path">/api/plc/pulse</code></div>
-        <pre><code>{"address": "D3001.3", "duration": 0.15}</code></pre>
+        <pre><code>{"address": "D1801.3", "duration": 0.15}</code></pre>
       </section>
 
       <section id="wok">

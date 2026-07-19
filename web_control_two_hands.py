@@ -744,7 +744,9 @@ def api_plc_servo_move(body):
 def api_plc_servo_speed(body):
     axis = AXES[str(body["axis"])]
     speed_type = str(body.get("speed_type", "manual"))
-    offset = 33 if speed_type == "manual" else 35
+    if speed_type not in ("manual", "automatic"):
+        raise ValueError("Servo speed type must be manual or automatic")
+    offset = 17 if speed_type == "manual" else 19
     PLC.write(f"D{axis['command_base'] + offset}", "REAL", float(body["value"]))
     return {"ok": True}
 
@@ -752,14 +754,16 @@ def api_plc_servo_speed(body):
 def api_plc_servo_jog(body):
     axis = AXES[str(body["axis"])]
     direction = str(body["direction"])
-    bit = 0 if direction == "negative" else 1
-    PLC.write(f"D{axis['command_base'] + 37}.{bit}", "BOOL", bool(body.get("active")))
+    if direction not in ("negative", "positive"):
+        raise ValueError("Servo jog direction must be negative or positive")
+    bit = axis[f"{direction}_bit"]
+    PLC.write(f"D{axis['command_base'] + 21}.{bit}", "BOOL", bool(body.get("active")))
     return {"ok": True}
 
 
 def api_plc_servo_home(body):
     axis = AXES[str(body["axis"])]
-    PLC.pulse(f"D{axis['command_base'] + 37}.2")
+    PLC.pulse(f"D{axis['command_base'] + 21}.2")
     return {"ok": True}
 
 
@@ -774,7 +778,7 @@ def api_plc_aux(body):
 
 def api_plc_master(body):
     action = str(body["action"])
-    address = {"initialize": "D3001.2", "clear_faults": "D3001.3"}.get(action)
+    address = {"initialize": "D1801.2", "clear_faults": "D1801.3"}.get(action)
     if not address:
         raise ValueError("Unknown station master action")
     PLC.pulse(address)
@@ -878,7 +882,7 @@ def _graceful_shutdown():
     for axis in AXES.values():
         for bit in (0, 1):
             try:
-                PLC.write(f"D{axis['command_base'] + 37}.{bit}", "BOOL", False)
+                PLC.write(f"D{axis['command_base'] + 21}.{bit}", "BOOL", False)
             except Exception:
                 pass
     try:
